@@ -15,14 +15,9 @@ from attendees.persons.models import Note, Utility
 
 
 class Meet(TimeStampedModel, SoftDeletableModel, Utility):
-    """
-    Event is related by EventRelation with distinction 'source'.  The site_id/type here is just
-    default, should copy to Event description as 'room#42', so one meet can have multiple Events
-    happening at different sites.  WARNING: if multiple source events associated with a single
-    meet, attendances will be generated for all source events!
-    code usage: ContentType.objects.get(model='room').model_class().objects.get(pk=1)
-
-    """
+    SIGNATURE_REQUIRED_AT = "signature_required_at"
+    CHECK_IN = "check_in"
+    CHECK_OUT = "check_out"
 
     notes = GenericRelation(Note)
     event_relations = GenericRelation(EventRelation)
@@ -98,11 +93,7 @@ class Meet(TimeStampedModel, SoftDeletableModel, Utility):
 
     @property
     def schedule_rules(self):
-        ers = (
-            [er for er in self.event_relations.all() if er.distinction == 'source']
-            if hasattr(self, '_prefetched_objects_cache') and 'event_relations' in self._prefetched_objects_cache
-            else self.event_relations.filter(distinction='source')
-        )
+        ers = [er for er in self.event_relations.all() if er.distinction == 'source']
         return [
             {
                 "rule": er.event.rule.name if er.event.rule else None,
