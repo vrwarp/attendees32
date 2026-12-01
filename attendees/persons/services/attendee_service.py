@@ -1,24 +1,32 @@
-from datetime import datetime, timezone
+import re
+from contextlib import nullcontext
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from partial_date import PartialDate
+import pghistory
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.postgres.aggregates.general import StringAgg, JSONBAgg
+from django.db import models, transaction
 from django.db.models import Case, F, Func, Q, When, CharField, JSONField
-from django.db.models.functions import Cast, Substr, Coalesce
+from django.db.models.functions import Cast, Coalesce, Substr
 from django.db.models.expressions import OrderBy, Value
 from django.http import Http404
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.utils import json
-
 from attendees.occasions.models import Meet
 from attendees.persons.models import (  # , Relationship
     Attendee,
+    Attending,
+    AttendingMeet,
     Category,
     Folk,
     FolkAttendee,
     Registration,
     Relation,
     Utility, Past)
-from attendees.persons.services import AttendingService, FolkService
+from .attending_service import AttendingService
+from .folk_service import FolkService
+from attendees.whereabouts.models import Organization
 from attendees.whereabouts.services import PlaceService
 
 
@@ -146,9 +154,11 @@ class AttendeeService:
 
     @staticmethod
     def by_datagrid_params(
-        current_user, meets, orderby_string, filters_list, include_dead
+        current_user, meets, orderby_string, filters_list, include_dead, with_aggregates=True
     ):
         """
+        :param with_aggregates: False leaves out the per-attendee aggregates (DATAGRID_AGGREGATES), which the
+                                attendees grid can then add for one page only (datagrid_page_needs_aggregates)
         :param current_user:
         :param meets: attendee participated assembly ids. Exception: if assembly is in organization's
                       all_access_assemblies, all attendee of the same org will be return
@@ -184,10 +194,20 @@ class AttendeeService:
             if current_user.can_see_all_organizational_meets_attendees()
             else current_user.attendee.scheduling_attendees()
         )
-        return (
-            qs.select_related()
-            .prefetch_related()
-            .annotate(
+        base = qs.select_related().prefetch_related()
+        if with_aggregates:
+            base = AttendeeService.with_datagrid_aggregates(base, now, visitor_meet_id)
+        # Rows the chosen sort ties on (same gender, no birthday) come in id order, so a page is the same rows
+        # whichever plan the database picks, and paging through ties neither repeats nor skips anyone.
+        return base.filter(final_query).distinct().order_by(*orderby_list, "id")
+
+    #: The per-attendee aggregates of the attendees grid (with_datagrid_aggregates).
+    DATAGRID_AGGREGATES = ("attendingmeets", "folkcities", "visitor_since")
+
+    @staticmethod
+    def with_datagrid_aggregates(queryset, now, visitor_meet_id):
+        """The attendees grid's per-attendee aggregates: current participations, family places, visitor since."""
+        return queryset.annotate(
                 attendingmeets=Coalesce(JSONBAgg(  # Coalesce required or null/true/false will break sorting
                     Func(
                         Value('attendingmeet_id'), 'attendings__attendingmeet',
@@ -216,9 +236,29 @@ class AttendeeService:
                                         delimiter=", ",
                                         distinct=True,
                                         default=None),
-            ).filter(final_query).distinct()
-            .order_by(*orderby_list)
         )
+
+    @staticmethod
+    def datagrid_page_needs_aggregates(current_user, meets, orderby_string, filters_list):
+        """
+        Whether the grid's sort or filter refers to one of DATAGRID_AGGREGATES (a meet column sorts by
+        attendingmeets). If not, the rows of a page are the same with or without them, so they can be computed
+        for that page alone instead of for every attendee before the page is cut.
+        """
+        for sorter in AttendeeService.orderby_parser(orderby_string, meets, current_user):
+            if not isinstance(sorter, str) or sorter.lstrip("-").split("__")[0] in AttendeeService.DATAGRID_AGGREGATES:
+                return True
+
+        def refers(q):
+            for child in q.children:
+                if isinstance(child, Q):
+                    if refers(child):
+                        return True
+                elif child[0].split("__")[0] in AttendeeService.DATAGRID_AGGREGATES:
+                    return True
+            return False
+
+        return refers(AttendeeService.filter_parser(filters_list, meets, current_user))
 
     @staticmethod
     def orderby_parser(orderby_string, meets, current_user):
@@ -500,3 +540,167 @@ class AttendeeService:
             },
         )
         return folk
+
+    @staticmethod
+    def get_g12_index(grade_converter):
+        """
+        Locates the 0-based index for G12 in grade_converter list.
+        Returns None if not found.
+        """
+        if not grade_converter or not isinstance(grade_converter, list):
+            return None
+        for idx, item in enumerate(grade_converter):
+            norm = str(item).strip().upper().replace(" ", "").replace("-", "")
+            if norm in ("G12", "GRADE12", "12THGRADE"):
+                return idx
+        return None
+
+    @staticmethod
+    def advance_grades(organization_infos=None, organization_slug=None, dry_run=False):
+        """
+        Advances the school grade of all active attendees in organizations that have
+        infos['grade_converter'] or infos['settings']['grade_converter'].
+        - Skips organizations without grade_converter or with an empty list.
+        - Uses grade_converter as the grade progression source and activation flag.
+        - Strictly caps advancement at G12: students already at or past G12 are NOT incremented.
+        - Preserves and logs pghistory snapshot.
+        - Returns a structured dictionary of results for Celery logs and admin commands.
+        """
+
+        org_qs = Organization.objects.filter(is_removed=False)
+        if organization_infos and isinstance(organization_infos, list):
+            slugs = [
+                item.get("organization_slug") or item.get("slug")
+                for item in organization_infos
+                if isinstance(item, dict) and (item.get("organization_slug") or item.get("slug"))
+            ]
+            if slugs:
+                org_qs = org_qs.filter(slug__in=slugs)
+        elif organization_slug:
+            if isinstance(organization_slug, int) or (isinstance(organization_slug, str) and organization_slug.isdigit()):
+                org_qs = org_qs.filter(id=int(organization_slug))
+            else:
+                org_qs = org_qs.filter(slug=organization_slug)
+
+        total_updated = 0
+        total_capped = 0
+        orgs_processed = 0
+        orgs_skipped = 0
+        org_summaries = []
+
+        with pghistory.context(modifier="advance grades"):
+            for org in org_qs:
+                raw_converter = (
+                    (org.infos.get("settings") or {}).get("grade_converter")
+                    or org.infos.get("grade_converter")
+                ) if isinstance(org.infos, dict) else None
+                if not raw_converter or not isinstance(raw_converter, list) or len(raw_converter) == 0:
+                    orgs_skipped += 1
+                    org_summaries.append({
+                        "id": org.id,
+                        "slug": org.slug,
+                        "name": org.display_name,
+                        "status": "skipped",
+                        "reason": "No grade_converter configured in organization.infos",
+                        "updated_count": 0,
+                        "capped_count": 0,
+                        "students": [],
+                    })
+                    continue
+
+                g12_idx = AttendeeService.get_g12_index(raw_converter)
+                org_updated = 0
+                org_capped = 0
+                student_details = []
+
+                attendees_qs = Attendee.objects.filter(
+                    division__organization=org,
+                    is_removed=False,
+                    merged_into__isnull=True,
+                    deathday__isnull=True,
+                    infos__fixed__grade__isnull=False,
+                ).order_by("created")
+
+                atomic_ctx = transaction.atomic() if not dry_run else nullcontext()
+                with atomic_ctx:
+                    for attendee in attendees_qs:
+                        if not isinstance(attendee.infos, dict):
+                            continue
+                        fixed = attendee.infos.get("fixed", {})
+                        if not isinstance(fixed, dict):
+                            continue
+
+                        raw_grade = fixed.get("grade")
+                        if raw_grade is None:
+                            continue
+
+                        current_grade = None
+                        if isinstance(raw_grade, (int, float)):
+                            current_grade = int(raw_grade)
+                        elif isinstance(raw_grade, str):
+                            if raw_grade in raw_converter:
+                                current_grade = raw_converter.index(raw_grade)
+                            elif raw_grade.isdigit() or (raw_grade.startswith("-") and raw_grade[1:].isdigit()):
+                                current_grade = int(raw_grade)
+
+                        if current_grade is None:
+                            continue
+
+                        # Check if capped at or past G12
+                        if g12_idx is not None and current_grade >= g12_idx:
+                            org_capped += 1
+                            continue
+                        elif current_grade >= len(raw_converter) - 1:
+                            org_capped += 1
+                            continue
+
+                        new_grade = current_grade + 1
+                        old_grade_name = raw_converter[current_grade] if 0 <= current_grade < len(raw_converter) else str(current_grade)
+                        new_grade_name = raw_converter[new_grade] if 0 <= new_grade < len(raw_converter) else str(new_grade)
+
+                        student_details.append({
+                            "attendee_id": str(attendee.id),
+                            "name": attendee.display_label,
+                            "old_grade": current_grade,
+                            "old_grade_name": old_grade_name,
+                            "new_grade": new_grade,
+                            "new_grade_name": new_grade_name,
+                        })
+
+                        if not dry_run:
+                            fixed["grade"] = new_grade
+                            if "school_grade" in fixed and isinstance(fixed["school_grade"], int):
+                                if fixed["school_grade"] < 12:
+                                    fixed["school_grade"] += 1
+                            attendee.infos["fixed"] = fixed
+                            attendee.save(update_fields=["infos"])
+
+                        org_updated += 1
+
+                orgs_processed += 1
+                total_updated += org_updated
+                total_capped += org_capped
+                org_summaries.append({
+                    "id": org.id,
+                    "slug": org.slug,
+                    "name": org.display_name,
+                    "status": "processed",
+                    "reason": None,
+                    "updated_count": org_updated,
+                    "capped_count": org_capped,
+                    "students": student_details,
+                })
+
+        return {
+            "total_organizations": org_qs.count(),
+            "organizations_processed": orgs_processed,
+            "organizations_skipped": orgs_skipped,
+            "total_updated": total_updated,
+            "total_capped": total_capped,
+            "organizations": org_summaries,
+        }
+
+    @staticmethod
+    def normalize_phone_number(val):
+        return Utility.normalize_phone_number(val)
+
