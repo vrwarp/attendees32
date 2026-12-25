@@ -84,18 +84,21 @@ export function useAttendanceLogic(endpoints: Endpoints, hooks: AttendanceHooks)
   const adjustColumnWidth = (colName: string, rowData: any, gatheringId: any, checkedIn: boolean) => {
     const grid = hooks.grid();
     if (!grid || !colName) return;
+    // A gathering that did not exist yet has a start time in its column name, and DevExtreme reads a
+    // bare name up to its first colon as the option to search by. Say that it is a name.
+    const column = `name:${colName}`;
     if (checkedIn) {
-      if (grid.columnOption(colName, 'width') !== 150) {
-        grid.columnOption(colName, 'width', 150);
-        grid.columnOption(colName, 'minWidth', 150);
+      if (grid.columnOption(column, 'width') !== 150) {
+        grid.columnOption(column, 'width', 150);
+        grid.columnOption(column, 'minWidth', 150);
       }
       return;
     }
     const anyOtherCheckedIn = !!gatheringId && grid.getVisibleRows().some((row: any) =>
       row.data && row.data !== rowData && isCheckedIn(row.data, gatheringId));
     if (!anyOtherCheckedIn) {
-      grid.columnOption(colName, 'width', 100);
-      grid.columnOption(colName, 'minWidth', 100);
+      grid.columnOption(column, 'width', 100);
+      grid.columnOption(column, 'minWidth', 100);
     }
   };
 
