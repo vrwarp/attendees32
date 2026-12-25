@@ -1,6 +1,7 @@
 import pytest
 import json
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.auth.models import Group
 from attendees.users.models import User
@@ -229,6 +230,24 @@ class TestAttendanceService:
         att = AttendanceService.create_or_update_attendance(self.user, data)
         assert att.id is not None
         assert att.gathering_id == self.gathering.id
+        assert att.category_id == 9
+
+    def test_create_or_update_attendance_saves_the_signature_of_a_first_check_in(self):
+        self.attendance.delete(soft=False)  # nobody has checked in yet
+        data = {
+            'gathering': self.gathering.id,
+            'attending': self.attending.id,
+            'character': self.character.id,
+            'category': 9,
+            'encoded_file': 'data:image/jpeg;base64,c2lnbmF0dXJl',
+        }
+        storage = Attendance._meta.get_field('file').storage
+        with patch.object(storage, 'save', return_value='attendance_file/signed.jpg') as save:
+            att = AttendanceService.create_or_update_attendance(self.user, data)
+        assert save.call_args[0][0].startswith(f'attendance_file/{att.id}_')
+        assert save.call_args[0][1].read() == b'signature'
+        att.refresh_from_db()
+        assert att.file.name == 'attendance_file/signed.jpg'
         assert att.category_id == 9
 
     def test_create_or_update_attendance_on_demand_gathering(self):

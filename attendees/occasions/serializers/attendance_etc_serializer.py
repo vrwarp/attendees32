@@ -39,10 +39,13 @@ class AttendanceEtcSerializer(serializers.ModelSerializer):
         Create or update `AttendingMeet` instance, given the validated data.
         """
         attendance_id = self._kwargs["data"].get("id")
+        encoded_file = validated_data.pop("encoded_file", None)  # not a model field
         obj, created = Attendance.objects.update_or_create(
             id=attendance_id,
             defaults=validated_data,
         )
+        if encoded_file:
+            self.save_signature(obj, encoded_file)
         return obj
 
     def update(self, instance, validated_data):
@@ -71,8 +74,12 @@ class AttendanceEtcSerializer(serializers.ModelSerializer):
         encoded_file = validated_data.get('encoded_file')
 
         if encoded_file:  # user signature always overwrites existing file
-            file_name = f"{instance.id}_{Utility.now_with_timezone().strftime('%s')}.jpg"
-            instance.file.save(file_name, Utility.base64_file(encoded_file, file_name), save=True)
+            self.save_signature(instance, encoded_file)
 
         instance.save()
         return instance
+
+    @staticmethod
+    def save_signature(instance, encoded_file):
+        file_name = f"{instance.id}_{Utility.now_with_timezone().strftime('%s')}.jpg"
+        instance.file.save(file_name, Utility.base64_file(encoded_file, file_name), save=True)
