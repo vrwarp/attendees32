@@ -139,23 +139,6 @@ composables/*.ts              requests (use*.ts) and pure rules (attendance, gri
 
 ## 5. Known gaps
 
-These behave as they did before the Rosters page was moved to components:
-
-- Polling refreshes totals but not the check-in buttons of gatherings (DevExtreme `repaintChangesOnly`
-  skips columns without a data field).
-- A gathering that does not exist yet keeps its 100px column after check-in, so "Out" is clipped until
-  the next load (its column name contains colons, which `columnOption` reads as a selector).
-- With two meets selected, the first click on a team or character value can close its list at once.
-- A first check-in that requires a signature fails on the server: `AttendanceSerializer` handles
-  `encoded_file` on update only.
-
-Elsewhere, kept as the jQuery pages behaved:
-
-- The calendar opens empty until the view or date changes (the first request has no start or end).
-- On attendance statistics, "Till" is saved under one storage key and read from another.
-- The assembly grids show the first 20 rows only.
-- On the participation report, a member unpaused and then edited keeps category 27 until reload, and a
-  refused save still shows the member as unpaused.
-- Unticking "Show paused participations" sends `showPaused=false`, which the server reads as true.
-- `series_gatherings` and `series_attendances` answer 500 for meets without `generate_attendance`.
-- DevExtreme logs warning W0019 because no licence key is configured.
+- On Rosters, polling refreshes the check-in buttons but not a gathering's head count, nor the width of
+  its column, so "Out" can be clipped after a check-in made elsewhere, until the next load.
+- DevExtreme logs warning W0019 until a licence key is given at build time, as `VITE_DEVEXTREME_LICENSE_KEY`.
