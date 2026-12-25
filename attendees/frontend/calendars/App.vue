@@ -18,7 +18,6 @@ const { calendarsEndpoint, occurrencesEndpoint, organizationDefaultCalendar } = 
 
 const calendar = shallowRef<number | null>(parseInt(organizationDefaultCalendar, 10));
 const schedulerRef = ref<InstanceType<typeof DxScheduler> | null>(null);
-// Set once the widget exists. Its first load, made while it is being created, has no dates.
 let scheduler: any = null;
 
 const calendarsDataSource = new DataSource({
@@ -43,6 +42,9 @@ const occurrencesDataSource = new DataSource({
   ),
 });
 
+// The widget gets its data source once it exists: only then does it know the dates to ask for.
+const dataSource = shallowRef<DataSource | null>(null);
+
 const onCalendarChanged = (e: any) => {
   calendar.value = e.value;
   if (e.value && scheduler) scheduler.getDataSource().reload();
@@ -55,6 +57,7 @@ const useDropDownViewSwitcher = isNarrow();
 let stopWatching = () => {};
 onMounted(() => {
   scheduler = (schedulerRef.value as any).instance;
+  dataSource.value = occurrencesDataSource;
   stopWatching = watchViewSwitcher(() => scheduler);
 });
 onUnmounted(() => stopWatching());
@@ -82,7 +85,7 @@ onUnmounted(() => stopWatching());
   <DxScheduler
     id="scheduler"
     ref="schedulerRef"
-    :data-source="occurrencesDataSource"
+    :data-source="dataSource"
     start-date-expr="start"
     end-date-expr="end"
     :editing="editing"
