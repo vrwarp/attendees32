@@ -11,7 +11,7 @@ const page = `
 
 const member = (id: string) => document.getElementById(id)!;
 const respond = (result: unknown) =>
-  vi.fn().mockResolvedValue({ json: () => Promise.resolve(result) } as unknown as Response);
+  vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(result) } as unknown as Response);
 
 beforeAll(() => {
   document.body.dataset.url = '/api/attendingmeet/';
@@ -75,6 +75,27 @@ describe('patchMember', () => {
     await patchMember(member('7'), '/api/attendingmeet/', true);
     await patchMember(document.querySelector('div.family-name'), '/api/attendingmeet/', false);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('still unpauses a member whose note was edited while paused', async () => {
+    vi.mocked(window.prompt).mockReturnValue('away');
+    vi.stubGlobal('fetch', respond({ category: 27, infos: { note: 'away' } }));
+    await patchMember(member('8'), '/api/attendingmeet/', true);
+    const fetch = respond({ category: 1, infos: {} });
+    vi.stubGlobal('fetch', fetch);
+    await patchMember(member('8'), '/api/attendingmeet/', false);
+    expect(fetch.mock.calls[0][1].body).toBe('{"category":"1"}');
+    expect(member('8').classList.contains('paused')).toBe(false);
+  });
+
+  it('leaves the member paused, and red, when the server refuses the change', async () => {
+    const refusal = { ok: false, status: 403, json: () => Promise.resolve({ detail: 'no' }) };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refusal));
+    await patchMember(member('8'), '/api/attendingmeet/', false);
+    expect(window.alert).toHaveBeenCalledWith('Updating AttendingMeet 8 error: ');
+    expect(member('8').dataset.category).toBe('27');
+    expect(member('8').classList.contains('paused')).toBe(true);
+    expect(member('8').style.backgroundColor.toLowerCase()).toBe('red');
   });
 
   it('alerts and turns the member red when the request fails', async () => {

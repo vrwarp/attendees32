@@ -51,8 +51,10 @@ export async function patchMember(target: EventTarget | null, endpoint: string, 
         'X-CSRFToken': document.querySelector<HTMLInputElement>('input[name="csrfmiddlewaretoken"]')!.value,
       },
     });
+    if (!response.ok) throw new Error(`Error ${response.status}`);
     const result = await response.json();
-    target.dataset.previousCategory = currentCategory;
+    // Editing the note changes no category, so what to go back to on unpausing stays the same.
+    if (!editingNote) target.dataset.previousCategory = currentCategory;
     target.dataset.category = result.category;
     target.title = result.infos && result.infos.note ? result.infos.note : '';
     showMember(target);
