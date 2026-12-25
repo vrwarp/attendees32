@@ -9,6 +9,8 @@ COPY libraries ./libraries
 RUN npm ci || npm install
 COPY vite.config.ts tsconfig*.json* ./
 COPY attendees/frontend ./attendees/frontend
+# Optional: the DevExtreme licence key, compiled into the bundles.
+ARG VITE_DEVEXTREME_LICENSE_KEY=
 RUN npm run build
 
 # define an alias for the specfic python version used in this file.

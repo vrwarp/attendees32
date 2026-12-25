@@ -4,6 +4,7 @@
  * Pages render widgets through `devextreme-vue` components; this global is not for building them.
  */
 import 'devextreme/dist/css/dx.light.compact.css';
+import config from 'devextreme/core/config';
 import fx from 'devextreme/animation/fx';
 import dxDataGrid from 'devextreme/ui/data_grid';
 import dxForm from 'devextreme/ui/form';
@@ -14,6 +15,10 @@ import dxDateBox from 'devextreme/ui/date_box';
 import dxCheckBox from 'devextreme/ui/check_box';
 import dxTextBox from 'devextreme/ui/text_box';
 import dxButton from 'devextreme/ui/button';
+
+// Read when the bundles are built. Without it DevExtreme logs W0019, "Unable to Locate a Valid License Key".
+const licenseKey = (import.meta as any).env?.VITE_DEVEXTREME_LICENSE_KEY;
+if (licenseKey) config({ licenseKey } as any);
 
 if (typeof window !== 'undefined') {
   (window as any).DevExpress = {

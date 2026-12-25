@@ -10,6 +10,8 @@ services:
     build:
       context: .
       dockerfile: ./compose/production/django/Dockerfile
+      args:
+        VITE_DEVEXTREME_LICENSE_KEY: ${VITE_DEVEXTREME_LICENSE_KEY:-}
     image: attendees_production_django
     container_name: django
     depends_on:

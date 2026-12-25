@@ -217,6 +217,7 @@ SENTRY_ARTIFICIAL_API_DEBUG=False   # The API to artificially create an error to
 ```
 user: "1001"
 ```
+* (optional) add your [DevExtreme license key](https://js.devexpress.com/Documentation/Licensing/) as `VITE_DEVEXTREME_LICENSE_KEY=<<your key>>` in the repo root .env file, which is not committed. It is read when the front end is built, for local development too; without it DevExtreme logs warning W0019 in the browser console.
 * create a production setting by `vi .envs/.production/.postgres` with 640 and save the following content. Ensure the db password changed.
 ```
 # PostgreSQL
