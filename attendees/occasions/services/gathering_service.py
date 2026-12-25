@@ -166,7 +166,7 @@ class GatheringService:
 
                         infos = {**meet.infos.get('gathering_infos', {}), 'created_reason': 'batch created'}  # prevent occurrence created again by signal
                         if er.distinction != 'source':
-                            del infos['generate_attendance']  # no attendance will be generated for every location calendar
+                            infos.pop('generate_attendance', None)  # no attendance will be generated for every location calendar
 
                         # Force timezone conversion to canonical timezone to prevent duplicates
                         canonical_start = occurrence.start.astimezone(canonical_time_zone)
