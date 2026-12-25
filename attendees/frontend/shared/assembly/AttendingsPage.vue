@@ -20,7 +20,7 @@ const chosenCharacters = ref<string[]>(charactersFromUrl(window.location.search,
 const url = ref<string | null>(null);
 const grid = ref<InstanceType<typeof DxDataGrid>>();
 
-// The server pages these (20 rows) and the grid filters, sorts and groups what it got.
+// The grid pages, filters, sorts and groups all the rows itself.
 const dataSource = computed(() => {
   const current = url.value;
   return current ? new CustomStore({ load: () => fetchForGrid(current) }) : null;

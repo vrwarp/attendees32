@@ -41,17 +41,17 @@ describe('choices', () => {
 describe('request URLs', () => {
   it('asks for attendings only with both a meet and a character', () => {
     expect(attendingsUrl('/e/', ['m1', 'm2'], ['c'])).toBe(
-      '/e/?meets%5B%5D=m1&meets%5B%5D=m2&characters%5B%5D=c',
+      '/e/?take=9999&meets%5B%5D=m1&meets%5B%5D=m2&characters%5B%5D=c',
     );
     expect(attendingsUrl('/e/', [], ['c'])).toBeNull();
     expect(attendingsUrl('/e/', ['m'], [])).toBeNull();
   });
 
-  it('sends the dates to the minute, before the meets and characters', () => {
+  it('asks for every row, with the dates to the minute before the meets and characters', () => {
     const start = new Date('2026-01-02T03:04:59.999Z');
     const finish = new Date('2026-05-06T07:08:00.000Z');
     expect(decodeURIComponent(attendancesUrl('/e/', ['m'], ['c'], start, finish)!)).toBe(
-      '/e/?start=2026-01-02T03:04:00.000Z&finish=2026-05-06T07:08:00.000Z&meets[]=m&characters[]=c',
+      '/e/?take=9999&start=2026-01-02T03:04:00.000Z&finish=2026-05-06T07:08:00.000Z&meets[]=m&characters[]=c',
     );
   });
 
@@ -110,7 +110,7 @@ describe('lookups', () => {
 
     characters = ['c'];
     await expect(load()).resolves.toEqual({ totalCount: 0, data: [] });
-    expect(decodeURIComponent(fetch.mock.calls[0][0])).toBe('/l/?meets[]=m&characters[]=c');
+    expect(decodeURIComponent(fetch.mock.calls[0][0])).toBe('/l/?take=9999&meets[]=m&characters[]=c');
     expect(fetch.mock.calls[0][1].headers['X-Requested-With']).toBe('XMLHttpRequest');
   });
 

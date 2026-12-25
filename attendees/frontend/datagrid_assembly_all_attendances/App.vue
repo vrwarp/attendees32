@@ -63,7 +63,7 @@ const DATE_FORMAT = 'MM/dd/yyyy hh:mm a';
 </script>
 
 <template>
-  <h3>Attendance of activities by dates (DRF return 20 unless sending take=nnn)</h3>
+  <h3>Attendance of activities by dates</h3>
 
   <form class="d-flex flex-wrap attendances-filter" @submit.prevent>
     <div class="form-group col-3" :title="timezoneTitle">

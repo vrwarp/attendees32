@@ -45,6 +45,9 @@ export const charactersFromUrl = (search: string, options: FilterOption[]): stri
   return options.some((o) => o.slug === wanted) ? [wanted] : [];
 };
 
+/** The server answers 20 rows unless told otherwise; these grids page, filter, sort and group what they got. */
+const ALL_ROWS = 9999;
+
 const listParams = (params: URLSearchParams, meets: string[], characters: string[]) => {
   meets.forEach((meet) => params.append('meets[]', meet));
   characters.forEach((character) => params.append('characters[]', character));
@@ -53,7 +56,7 @@ const listParams = (params: URLSearchParams, meets: string[], characters: string
 
 /** `null` empties the grid: both a meet and a character are needed. */
 export const attendingsUrl = (endpoint: string, meets: string[], characters: string[]): string | null =>
-  meets.length && characters.length ? `${endpoint}?${listParams(new URLSearchParams(), meets, characters)}` : null;
+  meets.length && characters.length ? `${endpoint}?${listParams(new URLSearchParams({ take: String(ALL_ROWS) }), meets, characters)}` : null;
 
 /** The date boxes show minutes, so seconds never reach the server. */
 const toMinuteISOString = (date: Date): string => new Date(Math.floor(date.getTime() / 60000) * 60000).toISOString();
@@ -66,7 +69,11 @@ export const attendancesUrl = (
   finish: Date | null,
 ): string | null => {
   if (!(start && finish && meets.length && characters.length)) return null;
-  const params = new URLSearchParams({ start: toMinuteISOString(start), finish: toMinuteISOString(finish) });
+  const params = new URLSearchParams({
+    take: String(ALL_ROWS),
+    start: toMinuteISOString(start),
+    finish: toMinuteISOString(finish),
+  });
   return `${endpoint}?${listParams(params, meets, characters)}`;
 };
 
@@ -90,7 +97,7 @@ export const columnToggles = (visible: string[], chosen: string[]): { hide: stri
 /** A lookup that only asks the server once enough filters are chosen. */
 export const lookupLoader = (endpoint: string, params: () => Record<string, string[]>) => (): Promise<any> => {
   const data = params();
-  return Object.values(data).every((chosen) => chosen.length) ? fetchForGrid(endpoint, { data }) : Promise.resolve([]);
+  return Object.values(data).every((chosen) => chosen.length) ? fetchForGrid(endpoint, { data: { take: ALL_ROWS, ...data } }) : Promise.resolve([]);
 };
 
 /** The options Django rendered with `json_script`, outside `#app`. */
