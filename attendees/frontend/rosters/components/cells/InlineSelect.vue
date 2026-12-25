@@ -26,6 +26,7 @@
 /** A value that turns into a select box when clicked and saves what is picked. */
 import { nextTick, ref, shallowRef } from 'vue';
 import { DxSelectBox } from 'devextreme-vue/select-box';
+import { scrollingSettled } from '../../composables/scrollingSettled';
 
 const props = defineProps<{
   text: string;
@@ -60,7 +61,8 @@ const start = async (event: Event) => {
   initialValue.value = props.value;
   choices.value = await props.loadChoices();
   await nextTick();
-  setTimeout(() => selectBox.value?.instance?.open(), 50);
+  await scrollingSettled();
+  selectBox.value?.instance?.open();
 };
 
 const onValueChanged = async (event: { value: any }) => {
