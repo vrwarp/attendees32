@@ -18,7 +18,7 @@ class AttendingmeetReportListView(RouteGuard, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        show_paused = self.request.GET.get("showPaused")
+        show_paused = self.request.GET.get("showPaused") == "true"  # an unticked box sends "false"
         meet = Meet.objects.get(slug=self.request.GET.get("meet"))
         families = FolkService.families_in_participations(
             meet_slug=self.request.GET.get("meet"),

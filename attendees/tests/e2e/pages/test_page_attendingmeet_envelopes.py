@@ -2,6 +2,7 @@
 
 import pytest
 
+from attendees.persons.services import FolkService
 from attendees.tests.golden.constants import DIVISION_SLUGS
 from attendees.tests.golden.constants import MeetSlugs
 from attendees.tests.e2e.helpers import ROUTE_REFUSED
@@ -26,6 +27,24 @@ class TestAttendingmeetEnvelopes:
         assert response.context["families"]
         assert response.context["sender_color"] == "#112233"
         assert list(response.context["newLines"]) == [0, 1, 2]
+
+    @pytest.mark.parametrize(
+        "query, show_paused",
+        [({}, False), ({"showPaused": "false"}, False), ({"showPaused": "true"}, True)],
+    )
+    def test_paused_participants_get_an_envelope_only_when_asked_for(
+        self, golden, login, monkeypatch, query, show_paused
+    ):
+        asked = []
+        monkeypatch.setattr(
+            FolkService,
+            "folk_addresses_in_participations",
+            lambda **kwargs: asked.append(bool(kwargs["show_paused"])) or [],
+        )
+        login("golden_data_organizer").get(
+            "/persons/attendingmeet_envelopes/", {"meet": MeetSlugs.DIRECTORY, **query}
+        )
+        assert asked == [show_paused]
 
     def test_a_reader_without_the_route_is_refused(self, golden, login):
         response = login("golden_member").get("/persons/attendingmeet_envelopes/", {"meet": MeetSlugs.DIRECTORY})

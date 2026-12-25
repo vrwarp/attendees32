@@ -41,6 +41,19 @@ class TestAttendingmeetReport:
         ).context["families"]
         assert len(with_paused) >= len(without)
 
+    def test_an_unticked_show_paused_box_hides_paused_participants(self, golden, login):
+        client = login("golden_data_organizer")
+
+        def members(**extra):
+            response = client.get(
+                "/persons/attendingmeet_report/",
+                {"meet": MeetSlugs.CHINESE_SERVICE, "divisions": list(DIVISION_SLUGS.values()), **extra},
+            )
+            return sum(len(family["families"]) for family in response.context["families"])
+
+        assert members(showPaused="false") == members()
+        assert members(showPaused="true") > members()
+
     def test_a_reader_without_the_route_is_refused(self, golden, login):
         response = login("golden_member").get("/persons/attendingmeet_report/", {"meet": MeetSlugs.DIRECTORY})
         assert ROUTE_REFUSED in response.content.decode()
