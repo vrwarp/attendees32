@@ -35,7 +35,7 @@ const endpoints = props.dataset;
 
 const VALIDATION_GROUP = 'attendanceStatisticsFilters';
 const optsKey = datagridStorageKeys.attendanceStatisticsListViewOpts;
-// "From" has always been kept with the attendances page's options, and "Till" written there but read from ours.
+// The dates have always been kept with the attendances page's options.
 const datesKey = datagridStorageKeys.attendancesListViewOpts;
 const stored = (itemKey: string) => accessItemFromSessionStorage(optsKey, itemKey);
 const store = (itemKey: string, value: any) => accessItemFromSessionStorage(optsKey, itemKey, value);
@@ -48,7 +48,7 @@ const gatheringCount = ref(0);
 const meetHelpText = ref(DEFAULT_MEET_HELP);
 
 const storedFrom = accessItemFromSessionStorage(datesKey, 'filterFromString');
-const storedTill = stored('filterTillString');
+const storedTill = accessItemFromSessionStorage(datesKey, 'filterTillString');
 let filterFrom: Date | null = storedFrom ? new Date(storedFrom) : defaultFrom();
 let filterTill: Date | null = storedTill ? new Date(storedTill) : defaultTill();
 

@@ -73,6 +73,22 @@ describe('the meets box, which is a form template', () => {
   });
 });
 
+describe('the dates', () => {
+  it('come back as they were left, both of them', async () => {
+    const [from, till] = ['2026-03-04T17:00:00.000Z', '2026-05-06T16:00:00.000Z'];
+    // Where a change of either date is written.
+    window.sessionStorage.setItem(
+      'attendancesListViewOpts',
+      JSON.stringify({ filterFromString: from, filterTillString: till }),
+    );
+    wrapper = mount(App, { props: { dataset: endpoints }, attachTo: document.body });
+    await flushPromises();
+    const form = dxForm.getInstance(wrapper.element.parentElement!.querySelector('.dx-form')!) as any;
+    expect(form.getEditor('filter-from').option('value')).toEqual(new Date(from));
+    expect(form.getEditor('filter-till').option('value')).toEqual(new Date(till));
+  });
+});
+
 describe('export', () => {
   it('writes the sheet without filter arrows, as before', async () => {
     wrapper = mount(AttendancesGrid, { props: { load: async () => ({ data: [], totalCount: 0 }) } });
